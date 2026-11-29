@@ -19,7 +19,7 @@ CSE 495/496 Graduation Project, Fall 2026. Advisor: Dr. Salih Sarp.
 ```
 app/          FastAPI backend (web tool). Talks to the engine only through engine/interface.py
 engine/       Optimization engine (BayBE, classical designs via pyDOE3)
-frontend/     User interface (framework decision pending, see docs/decisions.md)
+frontend/     Notes on the user interface (templates live in app/templates)
 docs/         Design notes, decisions, engine interface contract
 data/         Dataset descriptions (raw institute data is never committed)
 experiments/  Benchmark configs and results (E1, E2, E3)
@@ -37,7 +37,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 pytest                             # run the tests
 ruff check .                       # lint
-uvicorn app.main:app --reload      # start the API at http://127.0.0.1:8000
+uvicorn app.main:app --reload      # start the web tool at http://127.0.0.1:8000
 ```
 
 The same commands are available through `make install`, `make test`, `make lint`
