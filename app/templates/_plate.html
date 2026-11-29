@@ -1,0 +1,37 @@
+{# The campaign as a plate: one row per round, one well per run. A measured
+   well is filled on the assay scale (lowest to highest result so far); an
+   empty well has no result yet. The best result so far wears a ring.
+   Clicking a well shows its row in Runs. #}
+{% macro plate_view(p, _) %}
+<div class="plate-wrap">
+<div class="plate" style="--cols: {{ p.columns }}">
+  {% if not p.wrapped %}
+  <div class="plate__head" aria-hidden="true">
+    <span></span>{% for i in range(1, p.columns + 1) %}<span>{{ i }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  {% for row in p.rows %}
+  {% set r = loop.index0 %}
+  <div class="plate__row">
+    <span class="plate__label">{% if row.first %}R{{ row.round.number }}{% endif %}</span>
+    {% for w in row.wells %}
+      {%- set label = w.run_id ~ ": " ~ (w.value ~ " " ~ p.unit if w.state == "measured" else (_("no result") if w.state == "pending" else _("waiting"))) ~ (", " ~ _("best result") if w.best else "") ~ (", " ~ _("applied differently") if w.deviated else "") -%}
+      <a class="well well--{{ w.state }}{% if w.deviated %} well--deviated{% endif %}{% if w.best %} well--best{% endif %}"
+         href="#row-{{ w.run_id }}" data-round="{{ row.round.number }}" data-run="{{ w.run_id }}"
+         title="{{ label }}" aria-label="{{ label }}"
+         style="--i: {{ r * p.columns + loop.index0 }}{% if w.tint is not none %}; --t: {{ (w.tint * 100) | round(1) }}%{% endif %}">
+        {%- if w.state == "measured" %}<span>{{ w.value }}</span>{% endif -%}
+      </a>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+<div class="scale">
+  <span class="scale__name">{{ p.response | replace("_", " ") }}</span>
+  <span class="num">{{ "%.2f" | format(p.high) }} {{ p.unit }}</span>
+  <span class="scale__bar" aria-hidden="true"></span>
+  <span class="num">{{ "%.2f" | format(p.low) }} {{ p.unit }}</span>
+  <span class="scale__best"><span class="scale__ring" aria-hidden="true"></span>{{ _("best result") }}</span>
+</div>
+</div>
+{% endmacro %}

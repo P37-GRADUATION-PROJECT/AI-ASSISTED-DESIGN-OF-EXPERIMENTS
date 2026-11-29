@@ -1,0 +1,385 @@
+{% from "_plate.html" import plate_view %}
+{% macro tabs(pane, label, items, active) -%}
+<div class="tabbar">
+  <div class="tabs" role="tablist" aria-label="{{ label }}">
+    {% for key, text in items %}
+    <button type="button" role="tab" id="tab-{{ pane }}-{{ key }}" aria-controls="panel-{{ pane }}-{{ key }}"
+            aria-selected="{{ 'true' if key == active else 'false' }}" tabindex="{{ 0 if key == active else -1 }}">{{ text }}</button>
+    {% endfor %}
+  </div>
+  {{ max_button(label) }}
+</div>
+{%- endmacro %}
+{% macro max_button(label) -%}
+<button type="button" class="pane__max" data-max title="{{ _('Maximize pane') }}" aria-label="{{ _('Maximize pane') }}: {{ label }}" aria-pressed="false"
+        data-title-max="{{ _('Maximize pane') }}" data-title-restore="{{ _('Restore panes') }}"></button>
+{%- endmacro %}
+{% macro panel(pane, key, active) -%}
+<div class="panel" role="tabpanel" id="panel-{{ pane }}-{{ key }}" aria-labelledby="tab-{{ pane }}-{{ key }}"{% if key != active %} hidden{% endif %}>
+{%- endmacro %}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ c.name ~ " – " if c }}P37 DoE</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}?v={{ asset_v }}">
+  {# the entrance plays once per browser session, not after every form post #}
+  <script>try { if (!sessionStorage.getItem("p37.intro")) { document.documentElement.classList.add("intro"); sessionStorage.setItem("p37.intro", "1"); } } catch (e) {}</script>
+</head>
+<body>
+{% set last = c.rounds[-1] if c and c.rounds else none %}
+{% set step = c.next_step() if c else none %}
+{% set design_label = _("Make design") %}
+
+<header class="toolbar">
+  <span class="toolbar__app">P37 DoE</span>
+  <label class="toolbar__select">
+    <span class="sr-only">{{ _("Campaign") }}</span>
+    <select data-goto aria-label="{{ _('Campaign') }}">
+      {% if not c %}<option value="">{{ _("No campaign") }}</option>{% endif %}
+      {% for k in campaigns %}
+      <option value="/c/{{ k.id }}" {% if c and k.id == c.id %}selected{% endif %}>{{ k.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="button" class="tool" data-open="new-campaign">{{ _("New campaign…") }}</button>
+  <details class="menu">
+    <summary class="tool" title="{{ _('Campaign actions') }}" aria-label="{{ _('Campaign actions') }}">⋯</summary>
+    <div class="menu__list" role="menu">
+      {% if c %}
+      <button type="button" role="menuitem" data-open="rename">{{ _("Rename…") }}</button>
+      <button type="button" role="menuitem" data-open="delete">{{ _("Delete…") }}</button>
+      <hr>
+      {% endif %}
+      <button type="button" role="menuitem" data-open="deleted">{{ _("Deleted campaigns") }}{% if deleted %} ({{ deleted | length }}){% endif %}…</button>
+    </div>
+  </details>
+  <span class="toolbar__sep" aria-hidden="true"></span>
+  {% if c %}
+    {% set n = c.rounds | length + 1 %}
+    {% set main_label = design_label if c.kind == "classical" else _("Plan round {n}", n=n) %}
+    {% if step == "issue" %}
+      <form method="post" action="/c/{{ c.id }}/rounds">
+        <button class="tool tool--primary" data-busy="{{ _('Making design…') if c.kind == 'classical' else _('Planning round {n}…', n=n) }}">{{ main_label }}</button>
+      </form>
+    {% else %}
+      <button class="tool" disabled title="{{ _('Upload round {n} results first', n=last.number) if step == 'upload' else _('The design is complete') }}">{{ main_label }}</button>
+    {% endif %}
+    <span class="toolbar__state">
+      {% if step == "upload" and last.upload %}{{ _("Round {n} upload not saved", n=last.number) }}
+      {% elif step == "upload" %}{{ _("Round {n} at the lab", n=last.number) }}
+      {% elif step == "done" %}{{ _("Design complete") }}
+      {% else %}{{ _("{n} results", n=c.history | length) }}{% endif %}
+    </span>
+  {% endif %}
+  <nav class="lang" aria-label="{{ _('Language') }}">
+    {% for code in langs %}
+      {% if code == lang %}<span aria-current="true">{{ code | upper }}</span>
+      {% else %}<a href="/lang/{{ code }}?next={{ request.url.path | urlencode }}" lang="{{ code }}" title="{{ langs[code] }}">{{ code | upper }}</a>{% endif %}
+    {% endfor %}
+  </nav>
+</header>
+
+{# the campaign's answer so far, before any detail: best result, its run and conditions #}
+{% if c %}
+<section class="summary" aria-label="{{ _('Best result') }}">
+  {% if best %}
+  <div class="summary__stat">
+    <span class="summary__label">{{ _("Best {label}", label=best.response | replace("_", " ")) }}</span>
+    <span class="summary__value">{{ best.value }}<span class="summary__unit">{{ best.unit }}</span></span>
+  </div>
+  <a class="summary__run" href="#row-{{ best.run_id }}" data-round="{{ best.round }}" data-run="{{ best.run_id }}"
+     title="{{ _('Show this run') }}">{{ best.run_id }}</a>
+  <dl class="summary__conds">
+    {% for name, v, unit in best.conditions %}
+    <div><dt>{{ name }}</dt><dd>{{ v }}{% if unit %} <span class="unit">{{ unit }}</span>{% endif %}</dd></div>
+    {% endfor %}
+  </dl>
+  <p class="summary__meta">
+    {% if best.gain %}<span class="summary__gain">{{ _("{pct}% better than round 1", pct=best.gain) }}</span>{% endif %}
+    <span>{{ _("out of {n} results", n=best.n_results) }}</span>
+  </p>
+  {% else %}
+  <p class="summary__empty">{{ _("No results yet. The best run appears here once a round is saved.") }}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="bench">
+
+  {# ---------------- Runs ---------------- #}
+  <section class="pane pane--runs" aria-label="{{ _('Runs') }}">
+    {% if c and c.rounds %}
+      {% set active = "r" ~ last.number %}
+      <div class="tabbar">
+        <div class="tabs" role="tablist" aria-label="{{ _('Runs') }}">
+          {% for t in tables %}
+          {% set key = "r" ~ t.round.number %}
+          <button type="button" role="tab" id="tab-runs-{{ key }}" aria-controls="panel-runs-{{ key }}"
+                  aria-selected="{{ 'true' if key == active else 'false' }}" tabindex="{{ 0 if key == active else -1 }}">
+            R{{ t.round.number }}{% if t.unsaved %} <span class="tab__dot" title="{{ _('Upload not saved') }}"></span>{% endif %}
+          </button>
+          {% endfor %}
+        </div>
+        {{ max_button(_("Runs")) }}
+      </div>
+      {% for t in tables %}
+      {% set key = "r" ~ t.round.number %}
+      {% set is_last = t.round.number == last.number %}
+      {{ panel("runs", key, active) }}
+        <div class="subbar">
+          <a class="tool" href="/c/{{ c.id }}/rounds/{{ t.round.number }}/sheet" download>{{ _("Download sheet") }}</a>
+          {% if is_last %}
+            {% if t.unsaved %}
+              <form method="post" action="/c/{{ c.id }}/rounds/{{ t.round.number }}/confirm"><button class="tool tool--primary">{{ _("Save results") }}</button></form>
+              <form method="post" action="/c/{{ c.id }}/rounds/{{ t.round.number }}/discard"><button class="tool">{{ _("Discard upload") }}</button></form>
+            {% else %}
+              <form method="post" action="/c/{{ c.id }}/rounds/{{ t.round.number }}/upload" enctype="multipart/form-data" class="upload">
+                <label class="tool{% if t.round.status == 'waiting' %} tool--primary{% endif %}">
+                  {{ _("Upload results…") if t.round.status == "waiting" else _("Upload corrected sheet…") }}
+                  <input type="file" name="sheet" accept=".xlsx" data-autosubmit>
+                </label>
+                <noscript><button class="tool">{{ _("Upload") }}</button></noscript>
+              </form>
+              {% if t.round.results and t.round.status != "waiting" %}
+                <form method="post" action="/c/{{ c.id }}/rounds/{{ t.round.number }}/remove"><button class="tool tool--quiet">{{ _("Remove results") }}</button></form>
+              {% endif %}
+            {% endif %}
+          {% endif %}
+          <span class="subbar__info">
+            {% if t.unsaved %}{{ _("Showing the uploaded sheet") }}{% else %}{{ _("{m}/{n} measured", m=t.round.measured | length, n=t.round.runs | length) }}{% endif %}
+          </span>
+        </div>
+        <div class="scroll">
+          <table class="grid{% if t.unsaved %} grid--unsaved{% endif %}">
+            <thead>
+              <tr>
+                <th scope="col">{{ _("Run") }}</th>
+                <th scope="col">{{ _("Point") }}</th>
+                {% for name, unit in t.factor_heads %}<th scope="col" class="num">{{ name }}{% if unit %} <span class="unit">{{ unit }}</span>{% endif %}</th>{% endfor %}
+                {% for name, unit in t.response_heads %}<th scope="col" class="num">{{ name }}{% if unit %} <span class="unit">{{ unit }}</span>{% endif %}</th>{% endfor %}
+                <th scope="col">{{ _("Notes") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in t.rows %}
+              <tr id="row-{{ r.run_id }}" class="is-{{ r.state }}">
+                <th scope="row">{{ r.run_id }}</th>
+                <td class="muted">{{ _(r.point_type) }}</td>
+                {% for cell in r.factors %}
+                <td class="num{% if cell.planned %} is-applied{% endif %}{% if cell.outside %} is-outside{% endif %}"
+                    {% if cell.planned %}title="{{ _('planned {v}', v=cell.planned) }}"{% endif %}>{{ cell.text }}</td>
+                {% endfor %}
+                {% for v in r.responses %}<td class="num">{{ v if v else ("–" if r.state == "pending" else "") }}</td>{% endfor %}
+                <td class="notes">{{ r.notes }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="tabbar"><div class="tabs" role="tablist" aria-label="{{ _('Runs') }}"><button type="button" role="tab" aria-selected="true">{{ _("Runs") }}</button></div></div>
+      <div class="panel empty">
+        {% if c %}{{ _("No runs yet. {action} starts the campaign.", action=design_label if c.kind == "classical" else _("Plan round {n}", n=1)) }}{% else %}{{ _("No campaign open.") }}{% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  {# ---------------- Campaign ---------------- #}
+  <section class="pane pane--campaign" aria-label="{{ _('Campaign') }}">
+    {{ tabs("campaign", _("Campaign"), [("factors", _("Factors")), ("responses", _("Responses")), ("settings", _("Settings"))], "factors") }}
+    {% if c %}
+    {{ panel("campaign", "factors", "factors") }}
+      <div class="scroll">
+        <table class="grid">
+          <thead><tr><th scope="col">{{ _("Name") }}</th><th scope="col">{{ _("Label") }}</th><th scope="col" class="num">{{ _("Low") }}</th><th scope="col" class="num">{{ _("High") }}</th><th scope="col">{{ _("Unit") }}</th><th scope="col" class="num">{{ _("Decimals") }}</th></tr></thead>
+          <tbody>
+            {% for f, p in zip(c.cfg.factors, c.cfg.spec.parameters) %}
+            <tr><th scope="row">{{ f.name }}</th><td>{{ f.label }}</td><td class="num">{{ "%g" | format(p.bounds[0]) }}</td><td class="num">{{ "%g" | format(p.bounds[1]) }}</td><td>{{ f.unit }}</td><td class="num">{{ f.decimals }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {{ panel("campaign", "responses", "factors") }}
+      <div class="scroll">
+        <table class="grid">
+          <thead><tr><th scope="col">{{ _("Name") }}</th><th scope="col">{{ _("Unit") }}</th><th scope="col">{{ _("Goal") }}</th><th scope="col">{{ _("Source") }}</th></tr></thead>
+          <tbody>
+            {% for r in c.cfg.responses %}
+            <tr>
+              <th scope="row">{{ r.name }}{% if r.name == c.cfg.spec.objective.name %} <span class="tag">{{ _("target") }}</span>{% endif %}</th>
+              <td>{{ r.unit }}</td>
+              <td>{{ _(r.goal.value) }}</td>
+              <td class="muted">{% if r.derived %}{{ r.scale | int if r.scale == r.scale | int else r.scale }} × {{ r.ratio_of[0] }} / {{ r.ratio_of[1] }}{% elif r.name in c.cfg.assays %}{% set a = c.cfg.assays[r.name] %}{{ _("{method}: (mean absorbance − {intercept}) / {slope} × dilution", method=a.method.capitalize(), intercept="%g" | format(a.intercept), slope="%g" | format(a.slope)) }}{% else %}{{ _("measured") }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {{ panel("campaign", "settings", "factors") }}
+      <div class="scroll">
+        <dl class="props">
+          <dt>{{ _("Type") }}</dt><dd>{{ _(c.kind_label) }}</dd>
+          <dt>{{ _("Experiment") }}</dt><dd>{{ c.cfg.name }}</dd>
+          {% if c.kind == "classical" %}
+            <dt>{{ _("Design") }}</dt><dd>{{ c.cfg.design.method }}, {{ _("{n} centre points", n=c.cfg.design.center_points) }}</dd>
+          {% else %}
+            <dt>{{ _("Objective") }}</dt><dd>{{ _(c.cfg.optimizer.objective) }}{% if c.cfg.optimizer.objective == "single" %} ({{ c.cfg.spec.objective.name }}){% endif %}</dd>
+            <dt>{{ _("Batch size") }}</dt><dd class="num">{{ c.cfg.optimizer.batch_size }}</dd>
+            <dt>{{ _("Warm start") }}</dt><dd>{{ _("on, {source}", source=c.cfg.warm_start.source) if c.cfg.warm_start else _("off") }}</dd>
+          {% endif %}
+          <dt>{{ _("Seed") }}</dt><dd class="num">{{ c.cfg.spec.seed }}</dd>
+          <dt>{{ _("Created") }}</dt><dd class="num">{{ c.created_at | replace("T", " ") }}</dd>
+          <dt>{{ _("Stored in") }}</dt><dd class="path">{{ c.folder }}</dd>
+        </dl>
+      </div>
+    </div>
+    {% else %}
+    <div class="panel empty">–</div>
+    {% endif %}
+  </section>
+
+  {# ---------------- Log ---------------- #}
+  <section class="pane pane--log" aria-label="{{ _('Log') }}">
+    {{ tabs("log", _("Log"), [("log", _("Log"))], "log") }}
+    {{ panel("log", "log", "log") }}
+      <ol class="log scroll" reversed>
+        {% if c %}
+          {% for e in events %}
+          <li class="log__{{ e.level }}"><time datetime="{{ e.at }}">{{ e.at[5:16] | replace("T", " ") }}</time> {% if e.level != "info" %}<span class="log__level">{{ _(e.level) }}</span> {% endif %}{{ msg(e.text) }}</li>
+          {% else %}
+          <li class="log__info">{{ _("nothing yet") }}</li>
+          {% endfor %}
+        {% endif %}
+      </ol>
+    </div>
+  </section>
+
+  {# ---------------- Output ---------------- #}
+  <section class="pane pane--output" aria-label="{{ _('Output') }}">
+    {{ tabs("output", _("Output"), [("plate", _("Plate")), ("progress", _("Progress"))], "plate") }}
+    {{ panel("output", "plate", "plate") }}
+      <div class="scroll scroll--pad">
+        {% if c and c.rounds %}{{ plate_view(plate, _) }}{% else %}<p class="empty">{{ _("Wells appear once runs are planned.") }}</p>{% endif %}
+      </div>
+    </div>
+    {{ panel("output", "progress", "plate") }}
+      <div class="scroll scroll--pad">
+        {% if progress %}
+        {% set g = progress %}
+        <figure class="chart">
+          <figcaption>
+            <span>{{ _("{label} by run, in the order measured", label=g.label) }}</span>
+            <span class="legend"><span class="legend__dot"></span>{{ _("run") }} <span class="legend__line"></span>{{ _("best so far") }}</span>
+          </figcaption>
+          <svg viewBox="0 0 {{ g.width }} {{ g.height }}" role="img" aria-label="{{ _('{label} for each measured run and the best so far', label=g.label) }}">
+            {% for y, t in g.y_ticks %}
+              <line class="chart__grid" x1="{{ g.plot[0] }}" x2="{{ g.plot[2] }}" y1="{{ y }}" y2="{{ y }}"/>
+              <text class="chart__tick" x="{{ g.plot[0] - 6 }}" y="{{ y + 4 }}" text-anchor="end">{{ t }}</text>
+            {% endfor %}
+            {% for x, t in g.x_ticks %}<text class="chart__tick" x="{{ x }}" y="{{ g.plot[3] + 18 }}" text-anchor="middle">{{ t }}</text>{% endfor %}
+            <path class="chart__best" d="{{ g.best_path }}"/>
+            {% for x, y, tip in g.points %}
+              <g class="chart__pt"><circle cx="{{ x }}" cy="{{ y }}" r="12" class="chart__hit"/><circle cx="{{ x }}" cy="{{ y }}" r="4.5" class="chart__dot"/><title>{{ tip }}</title></g>
+            {% endfor %}
+          </svg>
+        </figure>
+        {% else %}
+        <p class="empty">{{ _("The chart starts after two results.") }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="new-campaign" class="dialog" {% if dialog == "new-campaign" %}data-open-now{% endif %} aria-labelledby="new-title">
+  <form method="post" action="/campaigns" class="dialog__form">
+    <h2 id="new-title">{{ _("New campaign") }}</h2>
+    {% if dialog == "new-campaign" and dialog_error %}<p class="dialog__error" role="alert">{{ msg(dialog_error) }}</p>{% endif %}
+    <input type="hidden" name="current" value="{{ c.id if c else '' }}">
+    <label>{{ _("Name") }} <input name="name" required maxlength="80" autocomplete="off"></label>
+    <label>{{ _("Type") }}
+      <select name="kind">{% for key, label in kinds.items() %}<option value="{{ key }}">{{ _(label) }}</option>{% endfor %}</select>
+    </label>
+    <label>{{ _("Experiment file") }}
+      <select name="experiment">{% for e in experiments %}<option value="{{ e }}">{{ e }}</option>{% endfor %}</select>
+    </label>
+    <p class="dialog__hint">{{ _("The campaign keeps a copy of the file; later edits to it do not change this campaign.") }}</p>
+    <div class="dialog__buttons">
+      <button type="button" class="tool" data-close>{{ _("Cancel") }}</button>
+      <button class="tool tool--primary">{{ _("Create") }}</button>
+    </div>
+  </form>
+</dialog>
+
+{% if c %}
+<dialog id="rename" class="dialog" {% if dialog == "rename" %}data-open-now{% endif %} aria-labelledby="rename-title">
+  <form method="post" action="/c/{{ c.id }}/rename" class="dialog__form">
+    <h2 id="rename-title">{{ _("Rename campaign") }}</h2>
+    {% if dialog == "rename" and dialog_error %}<p class="dialog__error" role="alert">{{ msg(dialog_error) }}</p>{% endif %}
+    <label>{{ _("Name") }} <input name="name" required maxlength="80" value="{{ c.name }}" autocomplete="off"></label>
+    <p class="dialog__hint">{{ _("Only the name changes. Type, experiment file and results stay as they are.") }}</p>
+    <div class="dialog__buttons">
+      <button type="button" class="tool" data-close>{{ _("Cancel") }}</button>
+      <button class="tool tool--primary">{{ _("Rename") }}</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete" class="dialog" {% if dialog == "delete" %}data-open-now{% endif %} aria-labelledby="delete-title">
+  <form method="post" action="/c/{{ c.id }}/delete" class="dialog__form">
+    <h2 id="delete-title">{{ _("Delete “{name}”", name=c.name) }}</h2>
+    {% if dialog == "delete" and dialog_error %}<p class="dialog__error" role="alert">{{ msg(dialog_error) }}</p>{% endif %}
+    {% if c.rounds %}
+      <p class="dialog__hint">{{ _("{rounds} rounds and {results} saved results move to Deleted campaigns, where they can be restored.", rounds=c.rounds | length, results=c.history | length) }}</p>
+      <label>{{ _("Type the campaign name to confirm") }} <input name="confirm" required autocomplete="off" placeholder="{{ c.name }}"></label>
+    {% else %}
+      <p class="dialog__hint">{{ _("No runs yet. The campaign moves to Deleted campaigns, where it can be restored.") }}</p>
+    {% endif %}
+    <div class="dialog__buttons">
+      <button type="button" class="tool" data-close>{{ _("Cancel") }}</button>
+      <button class="tool tool--danger">{{ _("Delete") }}</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<dialog id="deleted" class="dialog dialog--wide" aria-labelledby="deleted-title">
+  <div class="dialog__form">
+    <h2 id="deleted-title">{{ _("Deleted campaigns") }}</h2>
+    {% if deleted %}
+    <div class="dialog__scroll">
+      <table class="grid">
+        <thead><tr><th scope="col">{{ _("Name") }}</th><th scope="col">{{ _("Type") }}</th><th scope="col">{{ _("Deleted") }}</th><th scope="col" class="num">{{ _("Results") }}</th><th scope="col"><span class="sr-only">{{ _("Restore") }}</span></th></tr></thead>
+        <tbody>
+          {% for d in deleted %}
+          <tr>
+            <th scope="row">{{ d.name }}</th>
+            <td>{{ _(d.kind_label) }}</td>
+            <td class="muted">{{ d.deleted_at[:16] }}</td>
+            <td class="num">{{ d.n_results }}</td>
+            <td class="num">
+              <form method="post" action="/deleted/{{ d.entry }}/restore"><button class="tool">{{ _("Restore") }}</button></form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="dialog__hint">{{ _("No deleted campaigns.") }}</p>
+    {% endif %}
+    <div class="dialog__buttons">
+      <button type="button" class="tool" data-close>{{ _("Close") }}</button>
+    </div>
+  </div>
+</dialog>
+
+<script src="{{ url_for('static', path='bench.js') }}?v={{ asset_v }}"></script>
+</body>
+</html>

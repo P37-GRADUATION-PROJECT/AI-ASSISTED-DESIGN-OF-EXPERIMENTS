@@ -1,0 +1,670 @@
+/* P37 DoE workbench: a fixed four-pane layout, dense like a desktop tool.
+   System font, small type, tables before prose. The one place with colour
+   is the plate: measured wells go from the brown of unbound assay dye
+   (lowest result) to the blue of bound dye (highest). */
+
+:root {
+  --chrome: #e7ebee;       /* toolbar and tab bars */
+  --chrome-2: #f3f5f7;     /* sub-toolbars, table heads */
+  --pane: #ffffff;
+  --pane-glass: rgb(255 255 255 / 0.74);  /* panes let the GTÜ logo show through */
+  --glass-bar: rgb(255 255 255 / 0.62);   /* toolbar: the same material, thinner */
+  --glass-pop: rgb(255 255 255 / 0.94);   /* menus and dialogs: almost solid */
+  --border: rgb(31 41 51 / 0.17);         /* lines are ink at low opacity, never a new grey */
+  --border-soft: rgb(31 41 51 / 0.08);
+  --ink: #1f2933;
+  --ink-soft: #5c6873;
+  --action: #2747a8;
+  --action-deep: #1d3787;
+  --select: #dde6fb;
+  --assay-low: #8e5b34;
+  --assay-high: #2747a8;
+  --caution: #9a6210;
+  --caution-bg: #fdf3e1;
+  --error: #b3261e;
+  --error-bg: #fcebea;
+  --plate: #e4eae8;
+  --plate-edge: #c6d0cd;
+  --well: #fbfcfc;
+
+  --ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --well-size: 2.9rem;
+  --gtu-navy: #262870;     /* the navy of the GTÜ logo: the toolbar */
+  --gtu-navy-deep: #1b1d58;
+  --gain: #1d7a4f;         /* better than where the campaign started */
+
+  --radius: 8px;          /* panes, plate, menus */
+  --radius-ctl: 6px;      /* buttons and fields: crisp, not pills */
+  --shadow-pane: 0 1px 2px rgb(31 41 51 / 0.06), 0 4px 14px rgb(31 41 51 / 0.06);
+  --shadow-pop: 0 1px 2px rgb(31 41 51 / 0.08), 0 10px 32px rgb(31 41 51 / 0.18);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);   /* entrances */
+  --ease-state: cubic-bezier(0.4, 0, 0.2, 1);   /* hovers, presses, toggles */
+}
+
+::selection { background: rgb(39 71 168 / 0.2); }
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--chrome);
+  color: var(--ink);
+  font: 13px / 1.45 var(--ui);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* The GTÜ logo behind the whole workbench: centred, scaled with the window,
+   fixed while the panes scroll. Faint so it never competes with the data. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("gtu-logo.png") 50% 30% / min(62vw, 96vh * 1.56) auto no-repeat;
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+h2 { font-size: 14px; margin: 0 0 12px; }
+a { color: var(--action); }
+:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.num { text-align: right; }
+.muted { color: var(--ink-soft); }
+
+/* ---------- controls ---------- */
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.88);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  box-shadow: 0 1px 1px rgb(31 41 51 / 0.04);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms var(--ease-state), border-color 150ms var(--ease-state),
+    box-shadow 150ms var(--ease-state), transform 120ms var(--ease-state);
+}
+.tool:hover { background: #fff; border-color: rgb(31 41 51 / 0.3); }
+.tool:active:not(:disabled) { transform: scale(0.97); }
+.tool:disabled { color: #9aa5ae; background: transparent; box-shadow: none; cursor: default; }
+/* the one physical button on the page: the next step of the campaign */
+.tool--primary {
+  background: var(--action);
+  border-color: var(--action-deep);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(29 55 135 / 0.3), 0 4px 10px rgb(29 55 135 / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+}
+.tool--primary:hover {
+  background: var(--action-deep);
+  border-color: var(--action-deep);
+  box-shadow: 0 1px 2px rgb(29 55 135 / 0.3), 0 6px 16px rgb(39 71 168 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+}
+.tool--danger { background: var(--error); border-color: var(--error); color: #fff; font-weight: 600; }
+.tool--danger:hover { background: #8f1e18; border-color: #8f1e18; }
+.tool--quiet { background: transparent; border-color: transparent; color: var(--ink-soft); }
+.tool--quiet:hover { color: var(--error); background: transparent; border-color: transparent; text-decoration: underline; }
+
+select, input:not([type]) {
+  height: 26px;
+  font: inherit;
+  color: inherit;
+  background: rgb(255 255 255 / 0.88);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  padding: 0 6px;
+  transition: border-color 150ms var(--ease-state), box-shadow 150ms var(--ease-state);
+}
+select:hover, input:not([type]):hover { border-color: rgb(31 41 51 / 0.3); }
+input:not([type]):focus { border-color: var(--action); box-shadow: 0 0 0 3px rgb(39 71 168 / 0.15); outline: none; }
+
+form { display: contents; }
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  color: #fff;
+  color-scheme: dark;  /* native select arrows and pickers drawn light-on-dark */
+  background: linear-gradient(180deg, #2d2f7e, var(--gtu-navy));
+  border-bottom: 1px solid var(--gtu-navy-deep);
+  box-shadow: 0 2px 10px rgb(27 29 88 / 0.25);
+  position: relative;
+  z-index: 5;
+  flex-wrap: wrap;
+}
+/* wordmark: a well on the assay scale, then the name, tight-tracked */
+.toolbar__app {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.toolbar__app::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.35), transparent 50%),
+    linear-gradient(in oklab 135deg, var(--assay-low), var(--assay-high));
+  box-shadow: inset 0 -1px 2px rgb(0 0 0 / 0.2), 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+
+/* controls on the navy bar: the same shapes, drawn in white at low opacity */
+.toolbar .tool, .toolbar select {
+  color: #fff;
+  background: rgb(255 255 255 / 0.08);
+  border-color: rgb(255 255 255 / 0.22);
+  box-shadow: none;
+}
+.toolbar .tool:hover, .toolbar select:hover { background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.4); }
+.toolbar select option { color: var(--ink); background: #fff; }
+.toolbar .tool:disabled { color: rgb(255 255 255 / 0.45); background: transparent; border-color: rgb(255 255 255 / 0.14); }
+/* the next step stays the one solid button: white on navy */
+.toolbar .tool--primary {
+  color: var(--gtu-navy);
+  background: #fff;
+  border-color: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 12px rgb(0 0 0 / 0.22), inset 0 -1px 0 rgb(38 40 112 / 0.12);
+}
+.toolbar .tool--primary:hover { background: #eceeff; border-color: #eceeff; }
+.toolbar :focus-visible { outline-color: #fff; }
+.toolbar__select select { min-width: 14rem; font-weight: 600; }
+.toolbar__sep { width: 1px; align-self: stretch; background: rgb(255 255 255 / 0.2); margin: 0 4px; }
+.toolbar__state { margin-left: auto; color: rgb(255 255 255 / 0.72); white-space: nowrap; }
+.lang { display: flex; gap: 2px; margin-left: 8px; font-size: 12px; font-weight: 600; }
+.lang > * { padding: 2px 6px; border-radius: var(--radius-ctl); }
+.lang a { color: rgb(255 255 255 / 0.65); text-decoration: none; }
+.lang a:hover { color: #fff; background: rgb(255 255 255 / 0.12); }
+.lang [aria-current] { color: var(--gtu-navy); background: #fff; }
+.toolbar:not(:has(.toolbar__state)) .lang { margin-left: auto; }
+
+/* actions menu next to the campaign switcher */
+.menu { position: relative; }
+.menu summary { list-style: none; font-weight: 700; letter-spacing: 1px; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu__list {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 12rem;
+  display: grid;
+  padding: 4px;
+  background: var(--glass-pop);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  color-scheme: light;
+}
+.menu[open] .menu__list { animation: pop-in 160ms var(--ease-out); }
+.menu__list button {
+  font: inherit;
+  text-align: left;
+  padding: 5px 10px;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.menu__list button:hover, .menu__list button:focus-visible { background: var(--select); }
+.menu__list hr { border: 0; border-top: 1px solid var(--border-soft); margin: 3px 0; }
+
+/* ---------- best-result strip ---------- */
+
+.summary {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin: 8px 8px 0;
+  padding: 10px 16px;
+  background: var(--pane-glass);
+  backdrop-filter: blur(3px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pane);
+}
+.summary__stat { display: grid; gap: 3px; }
+.summary__label { font-size: 12px; color: var(--ink-soft); }
+.summary__value { font-size: 28px; font-weight: 650; line-height: 1; letter-spacing: -0.03em; }
+.summary__unit { margin-left: 5px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--ink-soft); }
+.summary__run {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 11px 3px 4px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgb(255 255 255 / 0.7);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  transition: border-color 150ms var(--ease-state), background-color 150ms var(--ease-state);
+}
+/* the chip carries a small copy of the best well, ring included */
+.summary__run::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.3), transparent 50%), var(--assay-high);
+  box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px var(--ink);
+  margin: 2px;
+}
+.summary__run:hover { background: #fff; border-color: rgb(31 41 51 / 0.35); }
+.summary__conds { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; }
+.summary__conds dt { font-size: 12px; color: var(--ink-soft); }
+.summary__conds dd { margin: 0; font-size: 14px; font-weight: 600; }
+.summary__meta { margin: 0 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--ink-soft); }
+.summary__gain {
+  padding: 2px 9px;
+  font-weight: 650;
+  color: var(--gain);
+  background: rgb(29 122 79 / 0.1);
+  border-radius: 999px;
+}
+.summary__empty { margin: 0; color: var(--ink-soft); }
+
+/* ---------- panes ---------- */
+
+.bench {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "runs campaign" "log output";
+  gap: 8px;
+  padding: 8px;
+}
+.pane--runs { grid-area: runs; }
+.pane--campaign { grid-area: campaign; }
+.pane--log { grid-area: log; }
+.pane--output { grid-area: output; }
+
+/* On a tall screen Runs and Output get the most room: the run table and
+   the plate are what the person works with. */
+@media (min-height: 700px) {
+  .bench {
+    grid-template-areas: "runs campaign" "runs output" "log output";
+    grid-template-rows: minmax(0, 0.8fr) minmax(0, 0.6fr) minmax(0, 0.9fr);
+  }
+}
+
+.pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--pane-glass);
+  backdrop-filter: blur(3px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pane);
+  overflow: hidden;
+}
+
+/* maximized: one pane takes the whole bench */
+.bench.is-max { grid-template-areas: none; grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.bench.is-max > .pane:not(.is-max) { display: none; }
+.bench.is-max > .pane.is-max { grid-area: auto; }
+
+.tabbar {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  background: rgb(231 235 238 / 0.6);
+  border-bottom: 1px solid var(--border);
+}
+.tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
+.tabs [role="tab"] {
+  position: relative;
+  padding: 6px 12px;
+  font: 600 12px / 1.4 var(--ui);
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--border-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms var(--ease-state), background-color 150ms var(--ease-state);
+}
+.tabs [role="tab"]:hover { color: var(--ink); background: rgb(255 255 255 / 0.5); }
+.tabs [role="tab"][aria-selected="true"] {
+  color: var(--ink);
+  background: var(--pane);
+  margin-bottom: -1px;
+}
+/* the open tab carries a short rounded bar in the action blue */
+.tabs [role="tab"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--action);
+  transform: scaleX(0);
+  transition: transform 220ms var(--ease-out);
+}
+.tabs [role="tab"][aria-selected="true"]::after { transform: scaleX(1); }
+.tab__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--caution);
+  vertical-align: middle;
+}
+
+.pane__max {
+  flex: none;
+  width: 28px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.pane__max::before {
+  content: "";
+  position: absolute;
+  inset: 8px 8px 9px;
+  border: 1.5px solid var(--ink-soft);
+  border-top-width: 3px;
+  border-radius: 1px;
+}
+.pane__max[aria-pressed="true"]::before { inset: 11px 9px 9px; border-top-width: 1.5px; }
+.pane__max:hover::before { border-color: var(--ink); }
+
+.panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.panel[hidden] { display: none; }
+.scroll { flex: 1; min-height: 0; overflow: auto; }
+.scroll, .tabs, .dialog__scroll { scrollbar-width: thin; scrollbar-color: rgb(31 41 51 / 0.28) transparent; }
+.scroll--pad { padding: 12px; }
+.empty { padding: 12px; color: var(--ink-soft); margin: 0; }
+
+.subbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: rgb(243 245 247 / 0.7);
+  border-bottom: 1px solid var(--border-soft);
+}
+.subbar__info { margin-left: auto; color: var(--ink-soft); padding-right: 4px; }
+
+.upload label { position: relative; overflow: hidden; }
+.upload input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* ---------- tables ---------- */
+
+.grid { border-collapse: collapse; width: 100%; }
+.grid th, .grid td {
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  white-space: nowrap;
+}
+.grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--chrome-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--border);
+}
+.grid .num { text-align: right; }
+.grid tbody th { font-weight: 600; }
+.grid tbody tr { transition: background-color 120ms var(--ease-state); }
+.grid tbody tr:hover { background: rgb(39 71 168 / 0.05); }
+.unit { font-weight: 400; color: #8b96a0; }
+.notes { white-space: normal; min-width: 10rem; color: var(--ink-soft); }
+.tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--action);
+  border: 1px solid #b9c6ec;
+  border-radius: 2px;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+
+tr.is-waiting td.num { color: var(--ink-soft); }
+tr.is-pending th, tr.is-pending td { color: var(--ink-soft); }
+td.is-applied { color: var(--caution); font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; }
+td.is-outside { background: var(--caution-bg); }
+tr.is-flash { background: var(--select) !important; transition: background 1.2s ease-out; }
+.grid--unsaved tbody { background: repeating-linear-gradient(135deg, transparent 0 8px, #f7f2e8 8px 9px); }
+
+.props { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; padding: 10px 12px; }
+.props dt { color: var(--ink-soft); }
+.props dd { margin: 0; }
+.props .num { text-align: left; }
+.path { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+
+/* ---------- log ---------- */
+
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0;
+  font: 12px / 1.55 var(--mono);
+}
+.log li { padding: 0 10px; }
+.log time { color: #8b96a0; margin-right: 6px; }
+.log__level { font-weight: 700; }
+.log__check { color: var(--caution); background: var(--caution-bg); }
+.log__error { color: var(--error); background: var(--error-bg); }
+
+/* ---------- plate ---------- */
+
+.plate {
+  display: inline-grid;
+  gap: 8px;
+  padding: 12px 14px 14px 10px;
+  /* moulded polystyrene: lit from above, a soft shadow on the bench */
+  background: linear-gradient(180deg, #edf1ef, var(--plate) 40%, #dbe2df);
+  border: 1px solid var(--plate-edge);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 6px 18px rgb(31 41 51 / 0.08);
+  /* the chamfered corner every microplate has */
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
+}
+.plate__head, .plate__row {
+  display: grid;
+  grid-template-columns: 1.75rem repeat(var(--cols), var(--well-size));
+  gap: 8px;
+  align-items: center;
+}
+.plate__head span { text-align: center; font-size: 11px; color: var(--ink-soft); }
+.plate__label { font-weight: 700; color: var(--ink-soft); font-size: 12px; }
+
+.well {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--well-size);
+  height: var(--well-size);
+  border-radius: 50%;
+  background: var(--well);
+  box-shadow: inset 0 2px 3px rgb(27 42 65 / 0.18), 0 1px 0 rgb(255 255 255 / 0.9);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  transition: transform 150ms var(--ease-state), box-shadow 150ms var(--ease-state);
+}
+.well:hover { transform: scale(1.06); box-shadow: inset 0 2px 3px rgb(27 42 65 / 0.18), 0 0 0 2px var(--plate-edge); }
+.well--measured:hover { box-shadow: inset 0 -2px 3px rgb(0 0 0 / 0.18), 0 0 0 2px #fff, 0 0 0 4px var(--assay-high); }
+.well--measured {
+  background:
+    radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.25), transparent 45%),
+    color-mix(in oklab, var(--assay-high) var(--t), var(--assay-low));
+  box-shadow: inset 0 -2px 3px rgb(0 0 0 / 0.18);
+}
+.well--measured span { text-shadow: 0 1px 1px rgb(0 0 0 / 0.35); }
+.well--pending {
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--caution) calc(50% - 1px),
+      var(--caution) calc(50% + 1px), transparent calc(50% + 1px)),
+    var(--well);
+}
+.well--deviated::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--caution);
+  border: 2px solid var(--plate);
+}
+
+/* the best result so far: a dark ring around its well */
+.well--best, .well--best:hover {
+  box-shadow: inset 0 -2px 3px rgb(0 0 0 / 0.18), 0 0 0 2px var(--plate), 0 0 0 4.5px var(--ink);
+}
+
+/* plate and its colour key side by side; the key reads top (high) to bottom (low) */
+.plate-wrap { display: flex; flex-wrap: wrap; align-items: stretch; gap: 16px 18px; }
+.scale {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 10rem;
+  padding: 4px 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.scale__name { max-width: 9rem; font-weight: 600; color: var(--ink); }
+.scale__bar {
+  flex: 1;
+  width: 12px;
+  min-height: 4rem;
+  margin-left: 2px;
+  border-radius: 6px;
+  background: linear-gradient(in oklab to top, var(--assay-low), var(--assay-high));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+.scale__best { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; }
+.scale__ring { width: 12px; height: 12px; margin: 0 4px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+
+/* ---------- chart ---------- */
+
+.chart { margin: 0; max-width: 40rem; }
+.chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: var(--ink-soft); font-size: 12px; margin-bottom: 4px; }
+.legend { display: inline-flex; align-items: center; gap: 6px; }
+.legend__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-soft); }
+.legend__line { width: 16px; height: 2px; background: var(--action); margin-left: 8px; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart__grid { stroke: var(--border-soft); stroke-width: 1; }
+.chart__tick { fill: var(--ink-soft); font: 11px var(--ui); }
+.chart__best { fill: none; stroke: var(--action); stroke-width: 2; stroke-linejoin: round; }
+.chart__dot { fill: var(--ink-soft); stroke: var(--pane); stroke-width: 2; }
+.chart__hit { fill: transparent; }
+.chart__pt:hover .chart__dot { fill: var(--ink); r: 6; }
+
+/* ---------- dialog ---------- */
+
+.dialog {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0;
+  width: min(26rem, calc(100vw - 32px));
+  background: var(--glass-pop);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+}
+.dialog[open] { animation: pop-in 180ms var(--ease-out); }
+.dialog::backdrop { background: rgb(31 41 51 / 0.28); backdrop-filter: blur(2px); }
+.dialog__form { display: grid; gap: 12px; padding: 16px; }
+.dialog__form h2 { margin: 0 0 2px; }
+.dialog label { display: grid; gap: 3px; color: var(--ink-soft); }
+.dialog label > input, .dialog label > select { color: var(--ink); width: 100%; }
+.dialog__hint { margin: 0; color: var(--ink-soft); font-size: 12px; }
+.dialog__error { margin: 0; padding: 6px 8px; color: var(--error); background: var(--error-bg); }
+.dialog--wide { width: min(40rem, calc(100vw - 32px)); }
+.dialog__scroll { max-height: 50vh; overflow: auto; border: 1px solid var(--border-soft); }
+.dialog__buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+
+/* ---------- narrow screens: panes stack and the page scrolls ---------- */
+
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  .bench {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "runs" "output" "campaign" "log";
+  }
+  .pane { min-height: 16rem; max-height: 70vh; }
+  .toolbar { flex-wrap: wrap; }
+  .toolbar__select select { min-width: 0; max-width: 60vw; }
+  .toolbar__state { margin-left: 0; }
+}
+
+/* ---------- motion ---------- */
+
+/* Menus and dialogs answer the click: a short scale-and-fade from where they open. */
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+
+/* One orchestrated entrance, once per browser session (the head script sets
+   .intro). Every form posts and reloads the page, so replaying it on each
+   action would get in the way. Toolbar from above, panes rise in reading
+   order, then the measured wells fill one by one like a plate being read. */
+@keyframes bar-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes pane-in { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
+@keyframes well-fill { from { opacity: 0.35; transform: scale(0.86); filter: saturate(0) brightness(1.8); } }
+
+.intro .toolbar { animation: bar-in 500ms var(--ease-out) both; }
+.intro .pane { animation: pane-in 700ms var(--ease-out) both; }
+.intro .summary { animation: pane-in 700ms var(--ease-out) 60ms both; }
+.intro .pane--runs { animation-delay: 140ms; }
+.intro .pane--campaign { animation-delay: 220ms; }
+.intro .pane--output { animation-delay: 300ms; }
+.intro .pane--log { animation-delay: 380ms; }
+.intro .well--measured { animation: well-fill 600ms var(--ease-out) both; animation-delay: calc(700ms + var(--i, 0) * 45ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  tr.is-flash { transition: none; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

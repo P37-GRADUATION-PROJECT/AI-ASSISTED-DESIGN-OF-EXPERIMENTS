@@ -38,3 +38,7 @@ frontend/dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Lab photos/videos and the lab's own result files (institute data, local only)
+labtan_gelen_gorseller/
+burakinattigisondosyalar/
