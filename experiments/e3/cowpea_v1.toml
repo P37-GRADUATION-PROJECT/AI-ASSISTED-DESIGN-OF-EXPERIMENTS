@@ -53,13 +53,14 @@ goal = "max"
 low = 0.0
 high = 200.0               # ~203 mg/g = total protein (22.9 %, institute paper)
 
-# Lowry, institute SOP LBF3 (BSA 0-0.20 mg/mL). PENDING: same-day BSA curve, dilution
-# (10x is too little at 0.5 g flour: absorbance about 1.8; about 40x covers the range).
+# Lowry, institute SOP LBF3 (BSA 0-0.20 mg/mL). One 40x dilution for all runs, agreed
+# with the lab on 1 Dec 2026 (lowest condition, 0.1 g flour: absorbance about 0.14,
+# above the 0.100 limit). Same-day BSA standards: possible, plan 40 min preparation.
 [assay.soluble_protein]
 method = "lowry"
 slope = 4.6113
 intercept = 0.0583
-dilution = 10
+dilution = 40
 replicates = 2
 
 [optimizer]

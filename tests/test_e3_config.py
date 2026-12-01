@@ -15,6 +15,7 @@ def test_cowpea_config_and_sheet(tmp_path):
     cfg = load_config(CFG)
     assert cfg.optimizer.target == "yield_mg_per_g"
     assert cfg.warm_start is None
+    assert cfg.assays["soluble_protein"].dilution == 40
     runs = classical_design(cfg.spec, "bbd", 3)
     assert len(runs) == 15
     path = write_run_sheet(cfg, runs, tmp_path / "bbd.xlsx", "bbd")
