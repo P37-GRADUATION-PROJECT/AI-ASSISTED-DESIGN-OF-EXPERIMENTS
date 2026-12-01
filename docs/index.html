@@ -221,7 +221,7 @@ footer .team { display: grid; gap: 4px; }
 
 <div class="hero" id="top">
   <div class="hero-media" aria-hidden="true">
-    <video id="bg" muted loop playsinline preload="auto"
+    <video id="bg" autoplay muted loop playsinline webkit-playsinline disablepictureinpicture preload="auto"
       src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260702_135039_b04d00db-6ee2-4e2a-a7f5-b2dfd3d24fd2.mp4"></video>
   </div>
 
@@ -370,7 +370,18 @@ footer .team { display: grid; gap: 4px; }
   /* background video: only when motion is welcome */
   const bg = document.getElementById("bg");
   if (!RM) {
-    bg.addEventListener("canplay", () => { bg.classList.add("ready"); bg.play().catch(() => {}); }, { once: true });
+    // Safari and power-saving modes may refuse or pause autoplay: keep it muted,
+    // show it once a frame exists, and try again whenever the visitor is back.
+    bg.muted = true; bg.defaultMuted = true;
+    const play = () => { if (bg.paused) bg.play().catch(() => {}); };
+    const show = () => { bg.classList.add("ready"); play(); };
+    if (bg.readyState >= 2) show();
+    bg.addEventListener("loadeddata", show, { once: true });
+    bg.addEventListener("canplay", play);
+    bg.addEventListener("pause", () => setTimeout(play, 300));
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) play(); });
+    ["pointerdown", "keydown", "touchstart", "scroll"].forEach((e) => addEventListener(e, play, { passive: true }));
+    play();
   } else { bg.removeAttribute("src"); bg.load(); }
 
   /* scroll reveal */
