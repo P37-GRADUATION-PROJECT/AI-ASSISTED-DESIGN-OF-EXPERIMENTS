@@ -74,6 +74,7 @@ def compute(rows: list[dict], dataset: str, cal: AssaySettings) -> list[dict]:
             {
                 **r,
                 "dataset": dataset,
+                "absorbance": res.mean_absorbance,
                 "soluble_protein": res.value,
                 "yield_mg_per_g": res.value * VOLUME_ML / flour,
                 "spread": abs(num(r["abs1"]) - num(r["abs2"])) / res.mean_absorbance,
@@ -177,6 +178,258 @@ def bo_checks(cfg, bo: list[dict], val_bo_x: np.ndarray) -> list[str] | None:
         f"{vm[0]:.1f} ± {1.96 * vs[0]:.1f} mg/g.",
     ]
     return lines
+
+
+# ---------------------------------------------------------------- figures
+# Same palette and typography as experiments/e1/summarize.py, so the E1 and E3
+# figures read as one set in the report.
+INK, MUTED, GRID = "#1E293B", "#64748B", "#E2E8F0"
+C_BBD, C_BO = "#1F3A5F", "#2a78d6"
+
+
+def _style(ax) -> None:
+    ax.grid(axis="y", color=GRID, linewidth=0.6)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(MUTED)
+    ax.spines["bottom"].set_color(MUTED)
+    ax.tick_params(colors=MUTED)
+
+
+def fig_validation(plt, bbd1, bo12, s_bb, s_bo, welch, path) -> None:
+    """Each method's best condition, rerun three times on one day."""
+    fig, ax = plt.subplots(figsize=(5.0, 3.6))
+    for x, stats_, first, colour in (
+        (0, s_bb, bbd1["yield_mg_per_g"], C_BBD),
+        (1, s_bo, bo12["yield_mg_per_g"], C_BO),
+    ):
+        ax.plot(
+            [x - 0.17, x + 0.17],
+            [stats_["mean"]] * 2,
+            color=colour,
+            linewidth=2.4,
+            solid_capstyle="butt",
+            zorder=3,
+        )
+        jitter = np.linspace(-0.10, 0.10, len(stats_["values"]))
+        ax.scatter(
+            x + jitter,
+            stats_["values"],
+            s=26,
+            color=colour,
+            zorder=4,
+            edgecolor="white",
+            linewidth=0.6,
+        )
+        ax.scatter(
+            [x - 0.30],
+            [first],
+            s=34,
+            facecolor="white",
+            edgecolor=colour,
+            linewidth=1.3,
+            zorder=4,
+            marker="o",
+        )
+        ax.annotate(
+            "",
+            xy=(x - 0.20, stats_["mean"]),
+            xytext=(x - 0.30, first),
+            arrowprops={
+                "arrowstyle": "->",
+                "color": MUTED,
+                "linewidth": 0.8,
+                "shrinkA": 3,
+                "shrinkB": 3,
+            },
+        )
+        ax.text(
+            x + 0.22,
+            stats_["mean"],
+            f"{stats_['mean']:.1f}",
+            color=colour,
+            fontsize=9,
+            va="center",
+            fontweight="bold",
+        )
+        ax.text(
+            x - 0.32, first, f"{first:.1f}  ", color=MUTED, fontsize=8.5, va="center", ha="right"
+        )
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(
+        [
+            "Box–Behnken best\n0.10 g · 10 min · pH 8.5 · 20×",
+            "BO best\n0.29 g · 23 min · pH 9.9 · 50×",
+        ]
+    )
+    ax.set_xlim(-0.65, 1.42)
+    ax.set_ylabel("Yield (mg protein / g flour)")
+    ax.set_title("The BO condition repeated; the Box–Behnken condition did not", fontsize=9.5)
+    _style(ax)
+    fig.text(
+        0.5,
+        0.015,
+        f"Open circle: the single campaign measurement. Filled: three replicates on "
+        f"25 Dec, one bath,\none Lowry session. Difference {s_bo['mean'] - s_bb['mean']:.1f}"
+        f" mg/g, Welch p = {welch.pvalue:.3f} (n = 3 + 3).",
+        ha="center",
+        fontsize=8,
+        color=MUTED,
+    )
+    fig.tight_layout(rect=(0, 0.11, 1, 1))
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def fig_best_so_far(plt, bbd, bo, s_bb, s_bo, path) -> None:
+    """Best yield measured so far, against the number of lab runs spent."""
+    fig, ax = plt.subplots(figsize=(5.4, 3.6))
+    for rows, key, colour, label, vstats in (
+        (bbd, "run_order", C_BBD, "Box–Behnken", s_bb),
+        (bo, "run_id", C_BO, "Bayesian optimization", s_bo),
+    ):
+        ordered = sorted(rows, key=lambda r: int(r[key]) if key == "run_order" else r[key])
+        best = np.maximum.accumulate([r["yield_mg_per_g"] for r in ordered])
+        n = np.arange(1, len(best) + 1)
+        ax.step(n, best, where="post", color=colour, linewidth=1.8, label=label)
+        ax.scatter(
+            n, [r["yield_mg_per_g"] for r in ordered], s=14, color=colour, alpha=0.45, zorder=2
+        )
+        end = len(best)
+        ax.plot(
+            [end, end + 3],
+            [best[-1], vstats["mean"]],
+            color=colour,
+            linewidth=1.2,
+            linestyle=":",
+            zorder=3,
+        )
+        ax.scatter(
+            [end + 3],
+            [vstats["mean"]],
+            s=46,
+            marker="D",
+            color=colour,
+            edgecolor="white",
+            linewidth=0.8,
+            zorder=4,
+        )
+        ax.text(
+            end + 3.3,
+            vstats["mean"],
+            f"{vstats['mean']:.0f}",
+            color=colour,
+            fontsize=9,
+            va="center",
+            fontweight="bold",
+        )
+    flagged = min(bo, key=lambda r: r["yield_mg_per_g"])
+    i = sorted(bo, key=lambda r: r["run_id"]).index(flagged) + 1
+    ax.annotate(
+        f"{flagged['run_id']}: flagged by the engine",
+        xy=(i, flagged["yield_mg_per_g"]),
+        xytext=(i + 1.4, flagged["yield_mg_per_g"] - 1),
+        fontsize=8,
+        color=MUTED,
+        arrowprops={"arrowstyle": "->", "color": MUTED, "linewidth": 0.8},
+    )
+    ax.set_xlabel("Lab runs used (diamond: + 3 validation replicates)")
+    ax.set_ylabel("Best yield so far (mg/g)")
+    ax.set_title("Box–Behnken led on the campaign numbers, not after validation", fontsize=9.5)
+    ax.set_xlim(0, 23)
+    ax.legend(frameon=False, fontsize=8.5, loc="center right")
+    _style(ax)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def fig_measurement_quality(plt, groups, cal, path) -> None:
+    """Why the low-flour readings are fragile: spread against signal."""
+    fig, ax = plt.subplots(figsize=(5.8, 3.9))
+    styles = {
+        "box_behnken": (C_BBD, "o", "Box–Behnken (23 Dec)"),
+        "bo": (C_BO, "s", "BO rounds (24–25 Dec)"),
+        "preliminary": ("#0F766E", "^", "Preliminary (22 Dec)"),
+        "validation": ("#B45309", "D", "Validation (25 Dec)"),
+    }
+    ax.axhspan(0, 15, color=GRID, alpha=0.55, linewidth=0, zorder=0)
+    ax.text(1.06, 9.0, "engine's\n15 % limit", fontsize=8, color=MUTED, va="center")
+    for name, rows in groups.items():
+        colour, marker, label = styles[name]
+        ax.scatter(
+            [r["absorbance"] for r in rows],
+            [100 * r["spread"] for r in rows],
+            s=26,
+            color=colour,
+            marker=marker,
+            edgecolor="white",
+            linewidth=0.5,
+            label=label,
+            zorder=3,
+        )
+    worst = max(groups["box_behnken"], key=lambda r: r["spread"])
+    ax.annotate(
+        f"{worst['run_id']}: the Box–Behnken best\n(tubes {worst['abs1']} and {worst['abs2']})",
+        xy=(worst["absorbance"], 100 * worst["spread"]),
+        xytext=(worst["absorbance"] + 0.05, 100 * worst["spread"] - 7.2),
+        fontsize=8,
+        color=INK,
+        arrowprops={"arrowstyle": "->", "color": MUTED, "linewidth": 0.8},
+    )
+    ax.set_xlabel("Mean absorbance of the duplicate pair")
+    ax.set_ylabel("Spread between the two tubes (% of their mean)")
+    ax.set_title("Every disagreement over the limit sits at low absorbance", fontsize=9.5)
+    ax.set_xlim(0.1, 1.22)
+    ax.set_ylim(-1.5, 32)
+    ax.legend(
+        frameon=False,
+        fontsize=8,
+        loc="upper right",
+        ncol=2,
+        columnspacing=1.0,
+        handletextpad=0.4,
+    )
+    _style(ax)
+    fig.text(
+        0.5,
+        0.015,
+        "The 22 Dec runs read just as low and stayed under the limit, so a low signal is a "
+        "necessary\ncondition for the large spreads, not the whole explanation.",
+        ha="center",
+        fontsize=8,
+        color=MUTED,
+    )
+    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def write_figures(out, pre, bbd, bo, val, bbd1, bo12, s_bb, s_bo, welch, cal) -> list[str]:
+    """Write the three report figures. Returns their file names, or [] without matplotlib."""
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return []
+
+    plt.rcParams.update(
+        {
+            "font.size": 9,
+            "axes.edgecolor": MUTED,
+            "text.color": INK,
+            "axes.labelcolor": INK,
+            "savefig.facecolor": "white",
+        }
+    )
+    groups = {"preliminary": pre, "box_behnken": bbd, "bo": bo, "validation": val}
+    fig_validation(plt, bbd1, bo12, s_bb, s_bo, welch, out / "e3_validation.png")
+    fig_best_so_far(plt, bbd, bo, s_bb, s_bo, out / "e3_best_so_far.png")
+    fig_measurement_quality(plt, groups, cal, out / "e3_measurement_quality.png")
+    return ["e3_validation.png", "e3_best_so_far.png", "e3_measurement_quality.png"]
 
 
 def main() -> None:
@@ -311,8 +564,21 @@ def main() -> None:
         *[f"| {r['run_id']} | {r['yield_mg_per_g']:.1f} | {r['flags']} |" for r in flagged],
         "",
     ]
+    names = write_figures(args.out, pre, bbd, bo, val, bbd1, bo12, s_bb, s_bo, welch, cal)
+    if names:
+        md += ["## Figures", "", *[f"![{n[3:-4].replace('_', ' ')}]({n})" for n in names], ""]
+    else:
+        md += [
+            "## Figures",
+            "",
+            "Skipped: matplotlib is not installed (`make install-engine`).",
+            "",
+        ]
+
     (args.out / "e3_summary.md").write_text("\n".join(md), encoding="utf-8")
-    print(f"wrote {args.out / 'e3_summary.md'} and {args.data / 'e3_runs.csv'}")
+    print(
+        f"wrote {args.out / 'e3_summary.md'}, {len(names)} figures and {args.data / 'e3_runs.csv'}"
+    )
 
 
 if __name__ == "__main__":

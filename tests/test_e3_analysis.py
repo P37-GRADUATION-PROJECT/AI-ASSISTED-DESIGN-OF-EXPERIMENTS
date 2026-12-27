@@ -3,7 +3,9 @@
 import importlib.util
 from pathlib import Path
 
+import numpy as np
 import pytest
+from scipy import stats
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("e3_analyze", ROOT / "experiments/e3/analyze.py")
@@ -65,3 +67,22 @@ def test_validation_means(data):
 def test_engine_flags(data):
     flagged = {r["run_id"] for r in data["bbd"] + data["bo"] if r["flags"]}
     assert flagged == {"BBD-01", "BBD-03", "BBD-04", "BBD-05", "BO2-01"}
+
+
+def test_figures_are_written(tmp_path, data):
+    pytest.importorskip("matplotlib")
+    cal = e3.assay_settings()
+    val = data["val"]
+    bb = [r["yield_mg_per_g"] for r in val if r["replicate_of"] == "BBD-01"]
+    bo = [r["yield_mg_per_g"] for r in val if r["replicate_of"] == "BO1-02"]
+    s_bb, s_bo = e3.summary_stats(np.array(bb)), e3.summary_stats(np.array(bo))
+    welch = stats.ttest_ind(s_bo["values"], s_bb["values"], equal_var=False)
+    bbd1 = next(r for r in data["bbd"] if r["run_id"] == "BBD-01")
+    bo12 = next(r for r in data["bo"] if r["run_id"] == "BO1-02")
+
+    names = e3.write_figures(
+        tmp_path, data["pre"], data["bbd"], data["bo"], val, bbd1, bo12, s_bb, s_bo, welch, cal
+    )
+    assert len(names) == 3
+    for n in names:
+        assert (tmp_path / n).stat().st_size > 10_000, n

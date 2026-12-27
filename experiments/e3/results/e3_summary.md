@@ -71,3 +71,9 @@ After 12 runs the model's best predicted condition (grid of 2431 points) is 0.30
 | BBD-04 | 203.7 | absorbance 1.007 is above 1: outside the calibration range, dilute more and measure again |
 | BBD-05 | 151.7 | replicate readings differ by 18% of their mean (limit 15%) |
 | BO2-01 | 85.2 | replicate readings differ by 17% of their mean (limit 15%) |
+
+## Figures
+
+![validation](e3_validation.png)
+![best so far](e3_best_so_far.png)
+![measurement quality](e3_measurement_quality.png)

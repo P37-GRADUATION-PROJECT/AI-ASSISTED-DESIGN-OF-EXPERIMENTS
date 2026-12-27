@@ -22,9 +22,22 @@ make install-engine          # BayBE, for the BO model checks
 .venv/bin/python experiments/e3/analyze.py
 ```
 
-This rewrites `results/e3_summary.md` (committed) and writes
-`data/private/e3/e3_runs.csv` (every tube, local only). The run is
-deterministic: running it twice gives the same file.
+This rewrites `results/e3_summary.md` and the three figures next to it (all
+committed), and writes `data/private/e3/e3_runs.csv` (every tube, local only).
+Running it twice on one machine gives byte-identical files. The summary is
+byte-identical across machines too; the figures are not, because fonts differ
+between macOS and Linux.
+
+Without matplotlib the figures are skipped, and without BayBE the BO model
+checks are skipped; in both cases the summary says so.
+
+## Figures
+
+| file | what it shows |
+|---|---|
+| `results/e3_validation.png` | each method's best condition, rerun three times on one day |
+| `results/e3_best_so_far.png` | best yield against lab runs spent, campaign and validation |
+| `results/e3_measurement_quality.png` | duplicate-tube spread against signal level |
 
 ## Results
 
