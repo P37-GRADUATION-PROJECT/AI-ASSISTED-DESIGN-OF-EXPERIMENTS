@@ -1,12 +1,13 @@
-# E3 case study, cowpea flour (Ingro): DRAFT v1.
+# E3 case study, cowpea flour (Ingro): v2, in use.
 #
-# Not for the lab yet: lines marked PENDING wait for the institute.
+# Ranges confirmed with the institute and run: preliminary set 22 Dec 2026
+# (6 runs), Box-Behnken 23 Dec (15 runs), BO rounds 1-2 24 Dec (8 runs).
 # Based on lab batch 1 (25 Nov 2026, range finding, 13 runs).
 #
 # Fixed conditions (not factors): 10 mL water per tube; ultrasonic bath set to
 # 30 C, power 100 %; ice pack from the start; centrifuge 20 min, 4 C, 7500 rpm.
 
-name = "E3 cowpea protein extraction (ultrasonic bath) - DRAFT v1"
+name = "E3 cowpea protein extraction (ultrasonic bath) - v2"
 seed = 2026          # fixes the shuffled run order; keep it once a sheet is issued
 
 [design]
@@ -17,24 +18,26 @@ center_points = 3
 name = "flour_g"     # weighed into 10 mL; 0.1-0.5 g = 10-50 g/L (1:100 to 1:20)
 label = "Flour weighed in 10 mL"
 unit = "g"
-low = 0.1            # PENDING: institute range
-high = 0.5
+low = 0.1            # confirmed with the institute, 22 Dec 2026
+high = 0.5           # weighed masses run 0.1014-0.5052 g; values just outside
+                     # the range are kept as measured (engine.bo.HISTORY_SLACK)
 decimals = 4      # lab balance; the weighed mass goes to flour_g__applied
 
 [[factors]]
 name = "time"
 label = "Ultrasonic bath time"
 unit = "min"
-low = 10             # PENDING: 10-60 tested in batch 1; 5-30 is the alternative
+low = 10             # confirmed: 10-60 kept after the preliminary set
 high = 60
 decimals = 0
 
 [[factors]]
-name = "ph"          # PENDING: pH as the 3rd factor (NaOH), proposed to the institute
-label = "Suspension pH (set with NaOH)"
+name = "ph"          # accepted as the 3rd factor by the institute, 22 Dec 2026
+label = "Suspension pH (set with NaOH, back-titrated with HCl)"
 unit = ""
 low = 7
-high = 10
+high = 10            # measured values run 6.97-10.10; set before extraction and
+                     # not re-measured at the end, which is a known open point
 decimals = 1
 
 [[responses]]
@@ -51,16 +54,25 @@ scale = 10
 unit = "mg/g"
 goal = "max"
 low = 0.0
-high = 200.0               # ~203 mg/g = total protein (22.9 %, institute paper)
+# 203 mg/g = all the protein in the flour as weighed: 22.9 % on a dry basis
+# (institute paper) x (1 - 0.114 moisture). The 229 mg/g figure that circulated
+# is the dry-basis number and does not apply to the weighed mass.
+# Only used when optimizer.objective is "desirability"; single-target runs pass
+# the measurement through unchanged. Three Box-Behnken runs measured 203-206,
+# i.e. ~100 % apparent recovery, which Lowry can overstate.
+high = 203.0
 
-# Lowry, institute SOP LBF3 (BSA 0-0.20 mg/mL). One 40x dilution for all runs, agreed
-# with the lab on 1 Dec 2026 (lowest condition, 0.1 g flour: absorbance about 0.14,
-# above the 0.100 limit). Same-day BSA standards: possible, plan 40 min preparation.
+# Lowry, institute SOP LBF3 (BSA 0-0.20 mg/mL). The lab ran every tube at 50x on
+# 22-24 Dec 2026, so 50 is the default written on the sheet; 40 was the plan and
+# had to be corrected by hand on every run. The sheet still takes a dilution per
+# run, and low-flour tubes (0.1 g) should be entered as 20: at 50x they read
+# 0.19-0.26 absorbance, where the 0.03 absorbance that duplicate Lowry tubes
+# scatter by is 15-25 % of the signal above the intercept.
 [assay.soluble_protein]
 method = "lowry"
 slope = 4.6113
 intercept = 0.0583
-dilution = 40
+dilution = 50
 replicates = 2
 
 [optimizer]
