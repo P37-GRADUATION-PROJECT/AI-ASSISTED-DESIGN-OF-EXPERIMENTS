@@ -10,6 +10,9 @@ requires-python = ">=3.12"
 testpaths = ["tests"]
 addopts = "-q"
 pythonpath = ["."]
+markers = [
+  "needs_lab_data: reads the E3 raw readings in data/private/e3/, which are institute data and stay out of git, so these tests skip everywhere except a checkout that has them",
+]
 
 [tool.ruff]
 line-length = 100

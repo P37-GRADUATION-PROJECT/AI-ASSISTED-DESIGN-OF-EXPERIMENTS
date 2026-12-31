@@ -12,10 +12,13 @@ spec = importlib.util.spec_from_file_location("e3_analyze", ROOT / "experiments/
 e3 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(e3)
 
-pytestmark = pytest.mark.skipif(
-    not (e3.DATA / "box_behnken.csv").exists(),
-    reason="E3 lab data is local only (data/private/e3/, not in git)",
-)
+pytestmark = [
+    pytest.mark.needs_lab_data,
+    pytest.mark.skipif(
+        not (e3.DATA / "box_behnken.csv").exists(),
+        reason="E3 lab data is local only (data/private/e3/, not in git)",
+    ),
+]
 
 
 @pytest.fixture(scope="module")

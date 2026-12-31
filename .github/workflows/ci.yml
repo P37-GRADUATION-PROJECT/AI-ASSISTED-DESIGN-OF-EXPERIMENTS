@@ -26,7 +26,10 @@ jobs:
         run: pytest
 
   # Runs the engine tests (BayBE, warm start) that the job above skips because
-  # BayBE is not installed there. Any skipped test fails this job.
+  # BayBE is not installed there. Any skipped test fails this job, so that a
+  # test cannot go quiet without anyone noticing. The needs_lab_data tests are
+  # deselected rather than skipped: they read the E3 raw readings, which are
+  # institute data and stay out of git, so they can never run here.
   engine-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -47,7 +50,7 @@ jobs:
       - name: Test (no skips allowed)
         run: |
           set -o pipefail
-          pytest -rs | tee pytest.log
+          pytest -rs -m "not needs_lab_data" | tee pytest.log
           if grep -qE '[0-9]+ skipped' pytest.log; then
             echo "::error::Some tests were skipped in the engine job"
             exit 1
